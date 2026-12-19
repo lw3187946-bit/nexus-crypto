@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
+import Footer from './components/Footer'; // Import the Footer
 import Hero from './components/Hero';
 import LiveActivity from './components/LiveActivity';
 import Plans from './components/Plans';
@@ -9,28 +10,59 @@ import Login from './components/Login';
 import Register from './components/Register';
 import Legal from './components/Legal';
 import AdminPanel from './components/AdminPanel';
-import Footer from './components/Footer'; // Added Footer
 import { supabase } from './utils/supabase';
 
-// Protected Route Component (for regular users)
+// Protected Route for Regular Users
 const ProtectedRoute = ({ children }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [session, setSession] = useState(null);
   
   useEffect(() => {
-    const checkSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      setIsAuthenticated(!!session);
-    };
-    checkSession();
-    
-    const { data: listener } = supabase.auth.onAuthStateChange((_, session) => {
-      setIsAuthenticated(!!session);
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
     });
 
     return () => listener?.subscription.unsubscribe();
   }, []);
 
-  if (!isAuthenticated) return <Navigate to="/login" />;
+  if (!session) return <Navigate to="/login" />;
+  return children;
+};
+
+// Admin Protected Route
+const AdminProtectedRoute = ({ children }) => {
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const checkAdmin = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      
+      if (session && session.user.id) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', session.user.id)
+          .single();
+        
+        if (profile && profile.role === 'admin') {
+          setIsAdmin(true);
+        } else {
+          setIsAdmin(false);
+        }
+      } else {
+        setIsAdmin(false);
+      }
+      setLoading(false);
+    };
+    checkAdmin();
+  }, []);
+
+  if (loading) return <div className="flex h-screen items-center justify-center text-white">Loading Admin Check...</div>;
+  if (!isAdmin) return <Navigate to="/" />;
   return children;
 };
 
@@ -50,7 +82,7 @@ function App() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white font-sans selection:bg-cyan-500 selection:text-black flex flex-col">
+    <div className="min-h-screen flex flex-col bg-slate-950 text-white font-sans selection:bg-cyan-500 selection:text-black">
       <Router>
         <Navbar user={user} />
         
@@ -79,7 +111,7 @@ function App() {
           </Routes>
         </main>
 
-        {/* Footer with Telegram Link */}
+        {/* Footer included here */}
         <Footer />
       </Router>
     </div>
@@ -96,26 +128,5 @@ function Home() {
     </>
   );
 }
-
-// Simple Admin Check (For demo purposes, usually you'd check a role in DB)
-const AdminProtectedRoute = ({ children }) => {
-  const [isAdmin, setIsAdmin] = useState(false);
-
-  useEffect(() => {
-    // Replace 'your-email@example.com' with your actual email
-    const checkAdmin = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session && session.user.email === 'your-email@example.com') {
-        setIsAdmin(true);
-      } else {
-        setIsAdmin(false);
-      }
-    };
-    checkAdmin();
-  }, []);
-
-  if (!isAdmin) return <Navigate to="/" />;
-  return children;
-};
 
 export default App;

@@ -1,34 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../utils/supabase';
 import { Menu, X, LogOut, Wallet, ShieldCheck } from 'lucide-react';
 
 const Navbar = ({ user }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false); // Add state for admin status
   const navigate = useNavigate();
-
-  // Check if current user is admin on load
-  useEffect(() => {
-    if (user) {
-      const checkAdmin = async () => {
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('email', user.email)
-          .single();
-        
-        if (data && data.role === 'admin') {
-          setIsAdmin(true);
-        } else {
-          setIsAdmin(false);
-        }
-      };
-      checkAdmin();
-    } else {
-      setIsAdmin(false);
-    }
-  }, [user]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -38,6 +15,7 @@ const Navbar = ({ user }) => {
 
   const navLinks = [
     { name: 'Home', path: '/' },
+    { name: 'Plans', path: '#' }, 
     { name: 'Legal', path: '/legal' },
   ];
 
@@ -70,12 +48,11 @@ const Navbar = ({ user }) => {
                     Dashboard
                   </Link>
                   
-                  {/* ONLY SHOW ADMIN LINK IF USER IS ADMIN */}
-                  {isAdmin && (
-                    <Link to="/admin" className="text-yellow-400 hover:text-yellow-300 px-3 py-2 rounded-md text-sm font-bold border border-yellow-500/30 bg-yellow-500/10">
-                      <ShieldCheck size={16} className="inline mr-1" /> Admin
-                    </Link>
-                  )}
+                  {/* ADMIN BADGE VISUAL INDICATOR */}
+                  <div className="flex items-center gap-2 bg-purple-900/50 border border-purple-500/50 px-3 py-1 rounded-full">
+                    <ShieldCheck size={14} className="text-purple-400" />
+                    <span className="text-xs font-bold text-purple-300">ADMIN</span>
+                  </div>
 
                   <button onClick={handleLogout} className="text-red-400 hover:text-red-300 p-2">
                     <LogOut size={18} />
@@ -113,14 +90,6 @@ const Navbar = ({ user }) => {
                <div className="space-y-2 mt-4">
                  <p className="px-3 text-slate-400 text-sm">Welcome, {user.email}</p>
                  <Link to="/dashboard" onClick={() => setIsOpen(false)} className="block px-3 py-2 rounded-md text-base font-medium text-cyan-400">Dashboard</Link>
-                 
-                 {/* Mobile Admin Link */}
-                 {isAdmin && (
-                   <Link to="/admin" onClick={() => setIsOpen(false)} className="block px-3 py-2 rounded-md text-base font-medium text-yellow-400 bg-yellow-500/10">
-                     Admin Panel
-                   </Link>
-                 )}
-
                  <button onClick={handleLogout} className="w-full text-left px-3 py-2 rounded-md text-base font-medium text-red-400">Logout</button>
                </div>
             ) : (
