@@ -5,30 +5,39 @@ import { Menu, X, LogOut, Wallet, ShieldCheck } from 'lucide-react';
 
 const Navbar = ({ user }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false); // Add state for admin status
   const navigate = useNavigate();
-  const [currentUser, setCurrentUser] = useState(user);
 
-  // Ensure we always have the latest user data
+  // Check if current user is admin on load
   useEffect(() => {
     if (user) {
-      setCurrentUser(user);
+      const checkAdmin = async () => {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('email', user.email)
+          .single();
+        
+        if (data && data.role === 'admin') {
+          setIsAdmin(true);
+        } else {
+          setIsAdmin(false);
+        }
+      };
+      checkAdmin();
     } else {
-      // Check for existing session on load
-      supabase.auth.getSession().then(({ data: { session } }) => {
-        if (session) setCurrentUser(session.user);
-      });
+      setIsAdmin(false);
     }
   }, [user]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
     navigate('/');
-    window.location.reload(); // Force refresh to clear state
+    window.location.reload();
   };
 
   const navLinks = [
     { name: 'Home', path: '/' },
-    { name: 'Plans', path: '#' }, 
     { name: 'Legal', path: '/legal' },
   ];
 
@@ -55,16 +64,26 @@ const Navbar = ({ user }) => {
                 </Link>
               ))}
               
-              {currentUser ? (
+              {user && (
                 <>
                   <Link to="/dashboard" className="bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-full text-sm font-medium border border-slate-700 transition-all hover:border-cyan-500/50">
                     Dashboard
                   </Link>
+                  
+                  {/* ONLY SHOW ADMIN LINK IF USER IS ADMIN */}
+                  {isAdmin && (
+                    <Link to="/admin" className="text-yellow-400 hover:text-yellow-300 px-3 py-2 rounded-md text-sm font-bold border border-yellow-500/30 bg-yellow-500/10">
+                      <ShieldCheck size={16} className="inline mr-1" /> Admin
+                    </Link>
+                  )}
+
                   <button onClick={handleLogout} className="text-red-400 hover:text-red-300 p-2">
                     <LogOut size={18} />
                   </button>
                 </>
-              ) : (
+              )}
+              
+              {!user && (
                  <Link to="/login" className="bg-cyan-600 hover:bg-cyan-500 px-4 py-2 rounded-full text-sm font-bold shadow-[0_0_10px_rgba(8,145,178,0.4)]">
                    Get Started
                  </Link>
@@ -90,10 +109,18 @@ const Navbar = ({ user }) => {
                 {link.name}
               </Link>
             ))}
-            {currentUser ? (
+            {user ? (
                <div className="space-y-2 mt-4">
-                 <p className="px-3 text-slate-400 text-sm">Welcome, {currentUser.email}</p>
+                 <p className="px-3 text-slate-400 text-sm">Welcome, {user.email}</p>
                  <Link to="/dashboard" onClick={() => setIsOpen(false)} className="block px-3 py-2 rounded-md text-base font-medium text-cyan-400">Dashboard</Link>
+                 
+                 {/* Mobile Admin Link */}
+                 {isAdmin && (
+                   <Link to="/admin" onClick={() => setIsOpen(false)} className="block px-3 py-2 rounded-md text-base font-medium text-yellow-400 bg-yellow-500/10">
+                     Admin Panel
+                   </Link>
+                 )}
+
                  <button onClick={handleLogout} className="w-full text-left px-3 py-2 rounded-md text-base font-medium text-red-400">Logout</button>
                </div>
             ) : (
