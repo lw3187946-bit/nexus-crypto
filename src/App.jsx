@@ -1,7 +1,8 @@
+// src/App.jsx
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
-import Footer from './components/Footer'; // Import the Footer
+import Footer from './components/Footer'; // <--- Import Footer here
 import Hero from './components/Hero';
 import LiveActivity from './components/LiveActivity';
 import Plans from './components/Plans';
@@ -12,7 +13,37 @@ import Legal from './components/Legal';
 import AdminPanel from './components/AdminPanel';
 import { supabase } from './utils/supabase';
 
-// Protected Route for Regular Users
+// ... [Keep AuthCallback and ProtectedRoute exactly as they were in the previous step] ...
+
+const AuthCallback = () => {
+  const [status, setStatus] = useState('Verifying...');
+
+  useEffect(() => {
+    const checkSession = async () => {
+      const { data: { session }, error } = await supabase.auth.getSession();
+      
+      if (session) {
+        setStatus('Success! Redirecting...');
+        setTimeout(() => {
+          window.location.href = '/dashboard';
+        }, 1000);
+      } else {
+        setStatus('Verification failed or expired.');
+      }
+    };
+    checkSession();
+  }, []);
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-slate-950 text-white">
+      <div className="text-center">
+        <h2 className="text-2xl font-bold mb-4">{status}</h2>
+        <p className="text-slate-400">Please wait while we confirm your identity.</p>
+      </div>
+    </div>
+  );
+};
+
 const ProtectedRoute = ({ children }) => {
   const [session, setSession] = useState(null);
   
@@ -32,40 +63,6 @@ const ProtectedRoute = ({ children }) => {
   return children;
 };
 
-// Admin Protected Route
-const AdminProtectedRoute = ({ children }) => {
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const checkAdmin = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      if (session && session.user.id) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', session.user.id)
-          .single();
-        
-        if (profile && profile.role === 'admin') {
-          setIsAdmin(true);
-        } else {
-          setIsAdmin(false);
-        }
-      } else {
-        setIsAdmin(false);
-      }
-      setLoading(false);
-    };
-    checkAdmin();
-  }, []);
-
-  if (loading) return <div className="flex h-screen items-center justify-center text-white">Loading Admin Check...</div>;
-  if (!isAdmin) return <Navigate to="/" />;
-  return children;
-};
-
 function App() {
   const [user, setUser] = useState(null);
 
@@ -82,16 +79,19 @@ function App() {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-950 text-white font-sans selection:bg-cyan-500 selection:text-black">
+    <div className="min-h-screen bg-slate-950 text-white font-sans selection:bg-cyan-500 selection:text-black flex flex-col">
       <Router>
         <Navbar user={user} />
         
+        {/* Main Content Wrapper - allows footer to stick to bottom if content is short */}
         <main className="flex-grow">
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/legal" element={<Legal />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/callback" element={<AuthCallback />} />
+            
             <Route 
               path="/dashboard" 
               element={
@@ -103,15 +103,15 @@ function App() {
             <Route 
               path="/admin" 
               element={
-                <AdminProtectedRoute>
+                <ProtectedRoute>
                   <AdminPanel />
-                </AdminProtectedRoute>
+                </ProtectedRoute>
               } 
             />
           </Routes>
         </main>
 
-        {/* Footer included here */}
+        {/* Render Footer Here */}
         <Footer />
       </Router>
     </div>
