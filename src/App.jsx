@@ -1,55 +1,27 @@
-// src/App.jsx
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
-import Footer from './components/Footer'; // <--- Import Footer here
 import Hero from './components/Hero';
 import LiveActivity from './components/LiveActivity';
 import Plans from './components/Plans';
 import Dashboard from './components/Dashboard';
 import Login from './components/Login';
 import Register from './components/Register';
-import Legal from './components/Legal';
+import Legal from './components/Legal'; // Import it here
 import AdminPanel from './components/AdminPanel';
+import Footer from './components/Footer';
 import { supabase } from './utils/supabase';
+import { Loader2 } from 'lucide-react';
 
-// ... [Keep AuthCallback and ProtectedRoute exactly as they were in the previous step] ...
-
-const AuthCallback = () => {
-  const [status, setStatus] = useState('Verifying...');
-
-  useEffect(() => {
-    const checkSession = async () => {
-      const { data: { session }, error } = await supabase.auth.getSession();
-      
-      if (session) {
-        setStatus('Success! Redirecting...');
-        setTimeout(() => {
-          window.location.href = '/dashboard';
-        }, 1000);
-      } else {
-        setStatus('Verification failed or expired.');
-      }
-    };
-    checkSession();
-  }, []);
-
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-950 text-white">
-      <div className="text-center">
-        <h2 className="text-2xl font-bold mb-4">{status}</h2>
-        <p className="text-slate-400">Please wait while we confirm your identity.</p>
-      </div>
-    </div>
-  );
-};
-
+// --- Helper: Protected Route ---
 const ProtectedRoute = ({ children }) => {
   const [session, setSession] = useState(null);
-  
+  const [loading, setLoading] = useState(true);
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
+      setLoading(false);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -59,47 +31,109 @@ const ProtectedRoute = ({ children }) => {
     return () => listener?.subscription.unsubscribe();
   }, []);
 
-  if (!session) return <Navigate to="/login" />;
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <Loader2 className="animate-spin text-cyan-500 w-8 h-8" />
+      </div>
+    );
+  }
+
+  if (!session) {
+    return <Navigate to="/login" replace />;
+  }
+
   return children;
 };
 
-function App() {
-  const [user, setUser] = useState(null);
+// --- Helper: Public Route ---
+const PublicRoute = ({ children }) => {
+  const [session, setSession] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
-    });
-    
-    const { data: listener } = supabase.auth.onAuthStateChange((_, session) => {
-      setUser(session?.user ?? null);
+      setSession(session);
+      setLoading(false);
     });
 
-    return () => listener.subscription.unsubscribe();
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
+    });
+
+    return () => listener?.subscription.unsubscribe();
   }, []);
 
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <Loader2 className="animate-spin text-cyan-500 w-8 h-8" />
+      </div>
+    );
+  }
+
+  if (session) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return children;
+};
+
+// --- Home Page Composition ---
+function Home() {
   return (
-    <div className="min-h-screen bg-slate-950 text-white font-sans selection:bg-cyan-500 selection:text-black flex flex-col">
+    <>
+      <Hero />
+      <LiveActivity />
+      <Plans />
+    </>
+  );
+}
+
+function App() {
+  return (
+    <div className="min-h-screen bg-slate-950 text-white font-sans selection:bg-cyan-500 selection:text-black overflow-x-hidden flex flex-col">
       <Router>
-        <Navbar user={user} />
+        <Navbar /> 
         
-        {/* Main Content Wrapper - allows footer to stick to bottom if content is short */}
+        {/* Main Content Area */}
         <main className="flex-grow">
           <Routes>
+            {/* 
+              FIX: The /legal route is now at the top level.
+              This ensures it works from ANY page (Dashboard, Login, etc.)
+            */}
             <Route path="/" element={<Home />} />
-            <Route path="/legal" element={<Legal />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-            <Route path="/callback" element={<AuthCallback />} />
+            <Route path="/legal" element={<Legal />} /> 
             
+            {/* Auth Routes */}
+            <Route 
+              path="/login" 
+              element={
+                <PublicRoute>
+                  <Login />
+                </PublicRoute>
+              } 
+            />
+            <Route 
+              path="/register" 
+              element={
+                <PublicRoute>
+                  <Register />
+                </PublicRoute>
+              } 
+            />
+
+            {/* Protected Routes */}
             <Route 
               path="/dashboard" 
               element={
                 <ProtectedRoute>
-                  <Dashboard user={user} />
+                  <Dashboard />
                 </ProtectedRoute>
               } 
             />
+            
             <Route 
               path="/admin" 
               element={
@@ -108,24 +142,14 @@ function App() {
                 </ProtectedRoute>
               } 
             />
+            
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
 
-        {/* Render Footer Here */}
         <Footer />
       </Router>
     </div>
-  );
-}
-
-// Home Page Composition
-function Home() {
-  return (
-    <>
-      <Hero />
-      <LiveActivity />
-      <Plans />
-    </>
   );
 }
 
