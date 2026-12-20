@@ -1,5 +1,5 @@
 import React from 'react';
-import { Twitter, Github, Mail, ExternalLink } from 'lucide-react';
+import { X, Globe, Mail, ExternalLink } from 'lucide-react';
 
 const Footer = () => {
   return (
@@ -24,11 +24,13 @@ const Footer = () => {
               >
                 <ExternalLink size={20} />
               </a>
+              {/* Updated Icon for Twitter/X */}
               <a href="#" className="text-slate-400 hover:text-cyan-400 transition-colors">
-                <Twitter size={20} />
+                <X size={20} />
               </a>
+              {/* Updated Icon for Web/GitHub equivalent */}
               <a href="#" className="text-slate-400 hover:text-cyan-400 transition-colors">
-                <Github size={20} />
+                <Globe size={20} />
               </a>
             </div>
           </div>
