@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../utils/supabase';
 import { Menu, X, LogOut, Wallet, ShieldCheck } from 'lucide-react';
 
 const Navbar = ({ user }) => {
   const [isOpen, setIsOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation(); // Get current path
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -28,7 +29,7 @@ const Navbar = ({ user }) => {
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shadow-[0_0_15px_rgba(34,211,238,0.5)]">
               <span className="font-bold text-xl">N</span>
             </div>
-            <span className="font-bold text-xl tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-400">
+            <span className="font-bold text-xl tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-400 hidden sm:block">
               NexusCrypto
             </span>
           </div>
@@ -37,32 +38,35 @@ const Navbar = ({ user }) => {
           <div className="hidden md:block">
             <div className="ml-10 flex items-baseline space-x-4">
               {navLinks.map((link) => (
-                <Link key={link.name} to={link.path} className="hover:text-cyan-400 transition-colors px-3 py-2 rounded-md text-sm font-medium">
+                <Link 
+                  key={link.name} 
+                  to={link.path} 
+                  className={`hover:text-cyan-400 transition-colors px-3 py-2 rounded-md text-sm font-medium ${location.pathname === link.path ? 'text-cyan-400' : ''}`}
+                >
                   {link.name}
                 </Link>
               ))}
               
               {user && (
                 <>
-                  <Link to="/dashboard" className="bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-full text-sm font-medium border border-slate-700 transition-all hover:border-cyan-500/50">
+                  <Link 
+                    to="/dashboard" 
+                    className="bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-full text-sm font-medium border border-slate-700 transition-all hover:border-cyan-500/50"
+                  >
                     Dashboard
                   </Link>
-                  
-                  {/* ADMIN BADGE VISUAL INDICATOR */}
-                  <div className="flex items-center gap-2 bg-purple-900/50 border border-purple-500/50 px-3 py-1 rounded-full">
-                    <ShieldCheck size={14} className="text-purple-400" />
-                    <span className="text-xs font-bold text-purple-300">ADMIN</span>
-                  </div>
-
-                  <button onClick={handleLogout} className="text-red-400 hover:text-red-300 p-2">
+                  <button onClick={handleLogout} className="text-red-400 hover:text-red-300 p-2" title="Logout">
                     <LogOut size={18} />
                   </button>
                 </>
               )}
               
               {!user && (
-                 <Link to="/login" className="bg-cyan-600 hover:bg-cyan-500 px-4 py-2 rounded-full text-sm font-bold shadow-[0_0_10px_rgba(8,145,178,0.4)]">
-                   Get Started
+                 <Link 
+                   to="/login" 
+                   className="bg-cyan-600 hover:bg-cyan-500 px-4 py-2 rounded-full text-sm font-bold shadow-[0_0_10px_rgba(8,145,178,0.4)]"
+                 >
+                   Login
                  </Link>
               )}
             </div>
@@ -82,7 +86,12 @@ const Navbar = ({ user }) => {
         <div className="md:hidden bg-slate-900 border-b border-slate-800">
           <div className="px-2 pt-2 pb-3 space-y-1 sm:px-3">
             {navLinks.map((link) => (
-              <Link key={link.name} to={link.path} onClick={() => setIsOpen(false)} className="block px-3 py-2 rounded-md text-base font-medium hover:bg-slate-800">
+              <Link 
+                key={link.name} 
+                to={link.path} 
+                onClick={() => setIsOpen(false)} 
+                className={`block px-3 py-2 rounded-md text-base font-medium hover:bg-slate-800 ${location.pathname === link.path ? 'text-cyan-400' : ''}`}
+              >
                 {link.name}
               </Link>
             ))}
@@ -93,7 +102,13 @@ const Navbar = ({ user }) => {
                  <button onClick={handleLogout} className="w-full text-left px-3 py-2 rounded-md text-base font-medium text-red-400">Logout</button>
                </div>
             ) : (
-              <Link to="/login" onClick={() => setIsOpen(false)} className="block px-3 py-2 rounded-md text-base font-medium bg-cyan-600 text-center">Login</Link>
+              <Link 
+                to="/login" 
+                onClick={() => setIsOpen(false)} 
+                className="block px-3 py-2 rounded-md text-base font-medium bg-cyan-600 text-center"
+              >
+                Login
+              </Link>
             )}
           </div>
         </div>
