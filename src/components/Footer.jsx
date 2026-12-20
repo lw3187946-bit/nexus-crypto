@@ -1,5 +1,5 @@
 import React from 'react';
-import { MessageCircle, Twitter, Github, Mail } from 'lucide-react';
+import { MessageCircle, Link, Code, Send } from 'lucide-react';
 
 const Footer = () => {
   return (
@@ -53,7 +53,8 @@ const Footer = () => {
               >
                 <MessageCircle size={24} />
               </a>
-              {/* Add more social icons here if needed */}
+              <a href="#" className="text-slate-400 hover:text-white transition-colors transform hover:scale-110"><Link size={24} /></a>
+              <a href="#" className="text-slate-400 hover:text-white transition-colors transform hover:scale-110"><Code size={24} /></a>
             </div>
             <p className="mt-4 text-xs text-slate-500">
               Follow us on Telegram for daily updates and signals.
@@ -66,9 +67,9 @@ const Footer = () => {
             © {new Date().getFullYear()} NexusCrypto. All rights reserved.
           </p>
           <div className="flex space-x-6 mt-4 md:mt-0">
-             <a href="#" className="text-slate-500 hover:text-white"><Twitter size={18} /></a>
-             <a href="#" className="text-slate-500 hover:text-white"><Github size={18} /></a>
-             <a href="#" className="text-slate-500 hover:text-white"><Mail size={18} /></a>
+             <a href="#" className="text-slate-500 hover:text-white"><Link size={18} /></a>
+             <a href="#" className="text-slate-500 hover:text-white"><Code size={18} /></a>
+             <a href="#" className="text-slate-500 hover:text-white"><Send size={18} /></a>
           </div>
         </div>
       </div>
