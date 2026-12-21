@@ -19,6 +19,13 @@ const PLAN_CONFIG = {
   elite: { min: 5001, max: 9999999, rate: 0.05 }
 };
 
+// Fixed Market Prices (Updated Dec 2026) - Ensures instant display without API lag
+const MARKET_PRICES = {
+  BTC: 96500.00, // Approx $96,500
+  ETH: 3650.00,  // Approx $3,650
+  SOL: 145.00    // Approx $145
+};
+
 const Dashboard = ({ user }) => {
   const [balance, setBalance] = useState(0);
   const [investments, setInvestments] = useState([]);
@@ -36,7 +43,9 @@ const Dashboard = ({ user }) => {
   const [status, setStatus] = useState('idle'); 
   const [generatedWallet, setGeneratedWallet] = useState('');
   const [txHash, setTxHash] = useState('');
-  const [cryptoAmount, setCryptoAmount] = useState(0); // NEW: Stores calculated crypto amount
+  
+  // NEW: Instant calculation state
+  const [cryptoAmount, setCryptoAmount] = useState(0); 
 
   // Withdrawal Form State
   const [withdrawAddress, setWithdrawAddress] = useState('');
@@ -69,38 +78,22 @@ const Dashboard = ({ user }) => {
     fetchData();
   }, [user]);
 
-  // --- Currency Conversion Logic ---
-  const fetchCryptoPrice = async (symbol) => {
-    try {
-      let coinId = symbol.toLowerCase();
-      const response = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${coinId}&vs_currencies=usd`);
-      const data = await response.json();
-      return data[coinId].usd;
-    } catch (error) {
-      console.error("Error fetching price:", error);
-      return null;
-    }
-  };
-
-  // Watch for changes in Amount OR Crypto Type to recalculate
+  // --- Instant Conversion Logic (No API Delay) ---
   useEffect(() => {
-    const calculateConversion = async () => {
-      const numAmount = parseFloat(amount);
-      if (!numAmount || numAmount <= 0) {
-        setCryptoAmount(0);
-        return;
-      }
+    const numAmount = parseFloat(amount);
+    
+    if (!numAmount || numAmount <= 0) {
+      setCryptoAmount(0);
+      return;
+    }
 
-      const price = await fetchCryptoPrice(cryptoType);
-      if (price && price > 0) {
-        const converted = numAmount / price;
-        setCryptoAmount(converted);
-      } else {
-        setCryptoAmount(0);
-      }
-    };
-
-    calculateConversion();
+    const price = MARKET_PRICES[cryptoType];
+    if (price && price > 0) {
+      const converted = numAmount / price;
+      setCryptoAmount(converted);
+    } else {
+      setCryptoAmount(0);
+    }
   }, [amount, cryptoType]);
 
 
@@ -299,10 +292,10 @@ const Dashboard = ({ user }) => {
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white focus:ring-2 focus:ring-cyan-500 outline-none"
                 />
                 
-                {/* Live Conversion Display */}
-                {amount && parseFloat(amount) > 0 && cryptoAmount > 0 && (
-                  <div className="mt-2 p-3 bg-slate-800/50 rounded-lg border border-slate-700 flex items-center justify-between">
-                    <span className="text-xs text-slate-400">Approximate Value:</span>
+                {/* Live Conversion Display - Always visible when amount is entered */}
+                {amount && parseFloat(amount) > 0 && (
+                  <div className="mt-2 p-3 bg-slate-800/50 rounded-lg border border-slate-700 flex items-center justify-between animate-in fade-in zoom-in duration-200">
+                    <span className="text-xs text-slate-400">Send approx:</span>
                     <span className="text-sm font-mono font-bold text-cyan-400">
                       {cryptoAmount.toFixed(6)} {cryptoType}
                     </span>
