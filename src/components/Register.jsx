@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../utils/supabase';
 import { Loader2 } from 'lucide-react';
 
 const Register = () => {
+  const [searchParams] = useSearchParams();
+  // Extract ref code from URL if it exists
+  const initialRef = searchParams.get('ref') || '';
+  
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -25,32 +29,25 @@ const Register = () => {
 
       if (authError) throw authError;
 
-      // 2. Create profile row immediately after auth success
+      // 2. Create profile row with referral link
       if (authData.user) {
         const { error: profileError } = await supabase.from('profiles').insert([
           { 
             id: authData.user.id, 
             full_name: fullName, 
-            email: email 
+            email: email,
+            referred_by: initialRef || null // Save who invited them
           }
         ]);
 
-        if (profileError) {
-          console.error("Profile creation error:", profileError);
-          // We don't throw here because the user IS created in Auth, just profile failed
-        }
+        if (profileError) console.error("Profile error", profileError);
       }
 
-      // 3. Show success message and redirect to Login
-      setError("Account created! Please check your email to verify.");
-      
-      // Wait a moment so the user sees the message, then go to login
-      setTimeout(() => {
-        navigate('/login');
-      }, 2000);
+      setError("Account created! Please check your email.");
+      setTimeout(() => navigate('/login'), 2000);
 
     } catch (err) {
-      setError(err.message || "Registration failed");
+      setError(err.message);
     } finally {
       setLoading(false);
     }

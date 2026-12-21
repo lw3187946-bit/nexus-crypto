@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../utils/supabase';
-import { Wallet, Copy, RefreshCw, ArrowLeftRight, Clock, AlertCircle, Globe, TrendingUp } from 'lucide-react';
+import { Wallet, Copy, RefreshCw, ArrowLeftRight, Clock, Loader2 } from 'lucide-react';
 
-// --- CONFIGURATION ---
 const DASHBOARD_WALLETS = {
   BTC: "bc1qzqk2a5gny5q9hr3w2c9z5wjukr0w9rdp0fcdkh",
   ETH: "0xE7E8ad39E20Ee39565B5a31baf61Fa8f77729690",
@@ -15,36 +14,44 @@ const PLAN_CONFIG = {
   elite: { min: 5001, max: 9999999, rate: 0.05 }
 };
 
+// Helper to get current crypto prices
+const getPrices = async () => {
+  try {
+    const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd');
+    const data = await response.json();
+    return {
+      btc: data.bitcoin.usd,
+      eth: data.ethereum.usd,
+      sol: data.solana.usd
+    };
+  } catch (error) {
+    console.error("Price fetch error", error);
+    return null;
+  }
+};
+
 const Dashboard = ({ user }) => {
   const [balance, setBalance] = useState(0);
   const [investments, setInvestments] = useState([]);
   const [loading, setLoading] = useState(true);
   
-  // State for Investment Form
+  // Investment Form State
   const [selectedPlan, setSelectedPlan] = useState('starter');
   const [cryptoType, setCryptoType] = useState('BTC');
   const [amountUSD, setAmountUSD] = useState('');
-  const [status, setStatus] = useState('idle'); 
-  const [generatedWallet, setGeneratedWallet] = useState('');
   const [cryptoAmount, setCryptoAmount] = useState(0);
+  const [status, setStatus] = useState('idle'); // idle, loading, pending, success, error
+  const [generatedWallet, setGeneratedWallet] = useState('');
   const [txHash, setTxHash] = useState('');
-  const [referralLink, setReferralLink] = useState('');
+  const [prices, setPrices] = useState(null);
 
-  // Fetch Data & Prices
+  // Fetch Data
   const fetchData = async () => {
     try {
       const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single();
       if(profile) setBalance(profile.balance || 0);
       
-      // Generate a nice referral link format
-      const shortId = Math.random().toString(36).substring(2, 8).toUpperCase();
-      setReferralLink(`https://nexus.app/ref/${user.email.split('@')[0]}-${shortId}`);
-
-      const { data: invData } = await supabase.from('investments').select('*')
-        .eq('user_id', user.id)
-        .eq('status', 'active')
-        .order('created_at', { ascending: false });
-        
+      const { data: invData } = await supabase.from('investments').select('*').eq('user_id', user.id).order('created_at', { ascending: false });
       if(invData) setInvestments(invData);
     } catch (err) {
       console.error("Error fetching dashboard:", err);
@@ -53,43 +60,32 @@ const Dashboard = ({ user }) => {
     }
   };
 
+  // Initialize Prices and Data
   useEffect(() => {
     fetchData();
+    const loadPrices = async () => {
+      const p = await getPrices();
+      if(p) setPrices(p);
+    };
+    loadPrices();
+    // Refresh prices every minute
+    const interval = setInterval(loadPrices, 60000);
+    return () => clearInterval(interval);
   }, [user]);
 
-  // Live Currency Conversion Logic
-  const convertCurrency = async () => {
-    const numAmount = parseFloat(amountUSD);
-    if (!numAmount || numAmount <= 0) return;
-
-    setStatus('loading');
-    
-    try {
-      // Fetch live price from CoinGecko
-      const response = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${cryptoType.toLowerCase()},bitcoin&vs_currencies=usd`);
-      const data = await response.json();
-      
+  // Calculate Crypto Amount whenever inputs change
+  useEffect(() => {
+    if (prices && amountUSD && !isNaN(amountUSD)) {
       let price = 0;
-      if (cryptoType === 'BTC') price = data.bitcoin.usd;
-      else if (cryptoType === 'ETH') price = data.ethereum.usd;
-      else if (cryptoType === 'SOL') price = data.solana.usd;
-
-      // Calculate Crypto Amount
-      const calculatedCrypto = (numAmount / price).toFixed(8); // 8 decimals for safety
-      setCryptoAmount(calculatedCrypto);
-      setGeneratedWallet(DASHBOARD_WALLETS[cryptoType]);
-      setStatus('pending');
+      if(cryptoType === 'BTC') price = prices.btc;
+      if(cryptoType === 'ETH') price = prices.eth;
+      if(cryptoType === 'SOL') price = prices.sol;
       
-    } catch (error) {
-      console.error("API Error, using fallback prices");
-      // Fallback prices if API fails
-      const fallbackPrices = { BTC: 65000, ETH: 3500, SOL: 150 };
-      const calcFallback = (numAmount / fallbackPrices[cryptoType]).toFixed(8);
-      setCryptoAmount(calcFallback);
-      setGeneratedWallet(DASHBOARD_WALLETS[cryptoType]);
-      setStatus('pending');
+      if(price > 0) {
+        setCryptoAmount((amountUSD / price).toFixed(8)); // High precision for crypto
+      }
     }
-  };
+  }, [amountUSD, cryptoType, prices]);
 
   const handleInvest = () => {
     const numAmount = parseFloat(amountUSD);
@@ -99,12 +95,21 @@ const Dashboard = ({ user }) => {
       alert(`Amount must be between $${config.min} and $${config.max}`);
       return;
     }
-    convertCurrency();
+
+    setStatus('loading');
+    setGeneratedWallet('');
+    
+    // Simulate API Generation Delay
+    setTimeout(() => {
+      setGeneratedWallet(DASHBOARD_WALLETS[cryptoType]);
+      setStatus('pending');
+    }, 1000);
   };
 
   const handleSubmitPayment = async () => {
     setStatus('success');
-    await supabase.from('deposits').insert([
+    // Save to DEPOSITS table
+    const { error } = await supabase.from('deposits').insert([
       { 
         user_id: user.id, 
         amount: parseFloat(amountUSD), 
@@ -113,20 +118,31 @@ const Dashboard = ({ user }) => {
         status: 'pending'
       }
     ]);
+
+    if (error) {
+      console.error("Error saving deposit:", error);
+      alert("Failed to save transaction.");
+      return;
+    }
+
     alert("Transaction submitted! Awaiting Admin approval.");
+    
+    // Reset UI after delay
     setTimeout(() => {
        setStatus('idle');
        setAmountUSD('');
+       setCryptoAmount(0);
        setTxHash('');
        setGeneratedWallet('');
-       setCryptoAmount(0);
-       fetchData(); 
     }, 2000);
   };
 
-  const hasActiveInvestment = investments.length > 0;
+  const copyToClipboard = (text) => {
+    navigator.clipboard.writeText(text);
+    alert("Address copied!");
+  };
 
-  if (loading) return <div className="flex h-screen items-center justify-center text-cyan-400">Loading Nexus Intelligence...</div>;
+  if (loading) return <div className="flex h-screen items-center justify-center">Loading Nexus...</div>;
 
   return (
     <div className="pt-24 pb-12 px-4 max-w-7xl mx-auto">
@@ -137,10 +153,10 @@ const Dashboard = ({ user }) => {
           <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-slate-700 p-8 shadow-2xl glass-card">
             <div className="absolute top-0 right-0 w-64 h-64 bg-cyan-500/10 rounded-full blur-3xl -mr-16 -mt-16"></div>
             
-            <h2 className="text-slate-400 text-sm font-medium uppercase tracking-wider">Available Balance</h2>
+            <h2 className="text-slate-400 text-sm font-medium uppercase tracking-wider">Total Balance</h2>
             <div className="mt-2 flex items-baseline">
               <span className="text-5xl font-bold text-white">${balance.toFixed(2)}</span>
-              <span className="ml-2 text-green-400 text-sm font-medium">Ready to Withdraw</span>
+              <span className="ml-2 text-green-400 text-sm font-medium">+0.00% today</span>
             </div>
             
             <div className="mt-8 flex gap-4">
@@ -151,22 +167,12 @@ const Dashboard = ({ user }) => {
 
           {/* Active Investments List */}
           <div className="bg-slate-900/50 border border-slate-800 rounded-2xl p-6">
-            <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
-              Active Investments 
-              {hasActiveInvestment && <span className="text-xs bg-green-500/20 text-green-400 px-2 py-1 rounded-full">Generating Yield</span>}
-            </h3>
-            
+            <h3 className="text-xl font-bold text-white mb-4">Active Investments</h3>
             {investments.length === 0 ? (
-              <div className="text-center py-8">
-                <div className="mx-auto w-12 h-12 bg-slate-800 rounded-full flex items-center justify-center mb-3">
-                  <Clock size={24} className="text-slate-500" />
-                </div>
-                <p className="text-slate-400 font-medium">No active investments found.</p>
-                <p className="text-slate-500 text-sm mt-1">Make a deposit to start earning daily returns.</p>
-              </div>
+              <p className="text-slate-500 italic">No active investments found.</p>
             ) : (
-              investments.map(inv => (
-                <div key={inv.id} className="flex justify-between items-center py-4 border-b border-slate-800 last:border-0 animate-in fade-in slide-in-from-bottom-2">
+              investments.filter(i => i.status === 'active').map(inv => (
+                <div key={inv.id} className="flex justify-between items-center py-4 border-b border-slate-800 last:border-0">
                   <div>
                     <p className="font-bold text-white capitalize">{inv.plan} Plan</p>
                     <p className="text-sm text-slate-400">Started: {new Date(inv.created_at).toLocaleDateString()}</p>
@@ -184,19 +190,17 @@ const Dashboard = ({ user }) => {
         {/* Right Column: Invest / Actions */}
         <div className="space-y-6">
           
-          {/* Professional Referral Link */}
+          {/* Quick Stats */}
           <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-             <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-               <Globe size={18} className="text-purple-400"/> Your Referral Link
-             </h3>
-             <p className="text-sm text-slate-400 mb-4">Earn 2% cashback instantly.</p>
+             <h3 className="text-lg font-semibold text-white mb-4">Referral Program</h3>
+             <p className="text-sm text-slate-400 mb-4">Earn 2% cashback on direct referrals.</p>
              <div className="bg-slate-900 p-3 rounded-lg flex items-center justify-between border border-slate-700">
-               <code className="text-xs text-cyan-400 truncate w-32 sm:w-auto">{referralLink}</code>
-               <Copy size={16} className="cursor-pointer text-slate-400 hover:text-white" onClick={() => navigator.clipboard.writeText(referralLink)} />
+               <code className="text-xs text-cyan-400 truncate">https://nexus.app/ref/{user.email.split('@')[0]}</code>
+               <Copy size={16} className="cursor-pointer text-slate-400" onClick={() => copyToClipboard(`https://nexus.app/ref/${user.email.split('@')[0]}`)} />
              </div>
           </div>
 
-          {/* Investment Generator with Live Conversion */}
+          {/* Investment Generator */}
           <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-lg">
             <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
               <RefreshCw size={20} className="text-cyan-400"/> New Investment
@@ -242,24 +246,25 @@ const Dashboard = ({ user }) => {
                 />
               </div>
 
+              {/* Live Conversion Display */}
+              {(cryptoAmount > 0) && (
+                <div className="bg-slate-800/50 p-3 rounded-lg border border-slate-700">
+                   <p className="text-xs text-slate-400">You will send approximately:</p>
+                   <p className="text-lg font-mono text-cyan-400 font-bold">{cryptoAmount} {cryptoType}</p>
+                </div>
+              )}
+
               <button 
                 onClick={handleInvest}
                 disabled={status !== 'idle' && status !== 'error'}
                 className="w-full bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold py-3 rounded-lg transition-all shadow-lg disabled:opacity-50"
               >
-                {status === 'loading' ? 'Fetching Live Rates...' : 'Calculate & Get Address'}
+                {status === 'loading' ? <Loader2 className="animate-spin mx-auto" /> : 'Generate Deposit Address'}
               </button>
 
               {/* Generated Address Display */}
               {(status === 'pending' || status === 'success') && generatedWallet && (
                 <div className="mt-4 p-4 bg-slate-800/50 rounded-lg border border-cyan-500/30 animate-in fade-in slide-in-from-top-4">
-                  
-                  {/* Conversion Info Box */}
-                  <div className="bg-slate-900/80 p-3 rounded mb-3 border border-slate-700 flex justify-between items-center">
-                    <span className="text-xs text-slate-400">You Send:</span>
-                    <span className="font-mono font-bold text-yellow-400">{cryptoAmount} {cryptoType}</span>
-                  </div>
-
                   <div className="flex justify-between items-start mb-2">
                     <span className="text-xs font-bold text-cyan-400 uppercase">Send only {cryptoType} to this address</span>
                     <Copy size={14} className="cursor-pointer" onClick={() => copyToClipboard(generatedWallet)} />
@@ -285,17 +290,6 @@ const Dashboard = ({ user }) => {
               )}
             </div>
           </div>
-
-          {/* Withdrawal Status Indicator */}
-          {!hasActiveInvestment && (
-            <div className="bg-yellow-500/10 border border-yellow-500/30 p-4 rounded-xl flex items-start gap-3">
-              <AlertCircle className="text-yellow-500 shrink-0 mt-1" size={20} />
-              <div>
-                <h4 className="text-yellow-500 font-bold text-sm">Withdrawals Locked</h4>
-                <p className="text-yellow-500/70 text-xs mt-1">Make an investment first to enable withdrawals.</p>
-              </div>
-            </div>
-          )}
 
         </div>
       </div>
