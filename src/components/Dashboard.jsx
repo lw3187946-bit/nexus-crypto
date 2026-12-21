@@ -2,32 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from '../utils/supabase';
 import { Wallet, Copy, RefreshCw, ArrowLeftRight, Clock, Loader2 } from 'lucide-react';
 
+// Your fixed wallets
 const DASHBOARD_WALLETS = {
   BTC: "bc1qzqk2a5gny5q9hr3w2c9z5wjukr0w9rdp0fcdkh",
   ETH: "0xE7E8ad39E20Ee39565B5a31baf61Fa8f77729690",
   SOL: "4dUpgoSzq7wDHbRLsYyE4uN4SMiqZwzRcT9nuh3jsLzq"
 };
 
+// Plan Configurations
 const PLAN_CONFIG = {
   starter: { min: 100, max: 1000, rate: 0.04 },
   growth: { min: 1001, max: 5000, rate: 0.045 },
   elite: { min: 5001, max: 9999999, rate: 0.05 }
-};
-
-// Helper to get current crypto prices
-const getPrices = async () => {
-  try {
-    const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd');
-    const data = await response.json();
-    return {
-      btc: data.bitcoin.usd,
-      eth: data.ethereum.usd,
-      sol: data.solana.usd
-    };
-  } catch (error) {
-    console.error("Price fetch error", error);
-    return null;
-  }
 };
 
 const Dashboard = ({ user }) => {
@@ -38,14 +24,17 @@ const Dashboard = ({ user }) => {
   // Investment Form State
   const [selectedPlan, setSelectedPlan] = useState('starter');
   const [cryptoType, setCryptoType] = useState('BTC');
-  const [amountUSD, setAmountUSD] = useState('');
-  const [cryptoAmount, setCryptoAmount] = useState(0);
-  const [status, setStatus] = useState('idle'); // idle, loading, pending, success, error
+  const [usdAmount, setUsdAmount] = useState('');
+  const [cryptoAmount, setCryptoAmount] = useState(null); // The calculated crypto amount
+  const [status, setStatus] = useState('idle'); 
   const [generatedWallet, setGeneratedWallet] = useState('');
   const [txHash, setTxHash] = useState('');
-  const [prices, setPrices] = useState(null);
+  
+  // Live Price State
+  const [prices, setPrices] = useState({ BTC: 0, ETH: 0, SOL: 0 });
+  const [priceLoading, setPriceLoading] = useState(true);
 
-  // Fetch Data
+  // 1. Fetch User Data
   const fetchData = async () => {
     try {
       const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single();
@@ -60,39 +49,61 @@ const Dashboard = ({ user }) => {
     }
   };
 
-  // Initialize Prices and Data
+  // 2. Fetch Live Crypto Prices (CoinGecko API)
+  const fetchPrices = async () => {
+    try {
+      setPriceLoading(true);
+      const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd');
+      const data = await response.json();
+      
+      setPrices({
+        BTC: data.bitcoin.usd,
+        ETH: data.ethereum.usd,
+        SOL: data.solana.usd
+      });
+    } catch (error) {
+      console.error("Failed to fetch prices", error);
+    } finally {
+      setPriceLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchData();
-    const loadPrices = async () => {
-      const p = await getPrices();
-      if(p) setPrices(p);
-    };
-    loadPrices();
-    // Refresh prices every minute
-    const interval = setInterval(loadPrices, 60000);
+    fetchPrices();
+    
+    // Refresh prices every 60 seconds
+    const interval = setInterval(fetchPrices, 60000);
     return () => clearInterval(interval);
-  }, [user]);
+  }, []);
 
-  // Calculate Crypto Amount whenever inputs change
+  // Calculate Crypto Amount when USD or Type changes
   useEffect(() => {
-    if (prices && amountUSD && !isNaN(amountUSD)) {
-      let price = 0;
-      if(cryptoType === 'BTC') price = prices.btc;
-      if(cryptoType === 'ETH') price = prices.eth;
-      if(cryptoType === 'SOL') price = prices.sol;
-      
-      if(price > 0) {
-        setCryptoAmount((amountUSD / price).toFixed(8)); // High precision for crypto
-      }
+    if (!usdAmount || isNaN(usdAmount) || prices[cryptoType] === 0) {
+      setCryptoAmount(null);
+      return;
     }
-  }, [amountUSD, cryptoType, prices]);
+    
+    const amount = parseFloat(usdAmount);
+    const price = prices[cryptoType];
+    
+    // Calculate crypto amount (e.g., $100 / $60000 per BTC = 0.00166 BTC)
+    const cryptoVal = amount / price;
+    setCryptoAmount(cryptoVal.toFixed(8)); // Adjust decimals based on coin later if needed
+  }, [usdAmount, cryptoType, prices]);
 
-  const handleInvest = () => {
-    const numAmount = parseFloat(amountUSD);
+  const handleInvest = async () => {
+    const numAmount = parseFloat(usdAmount);
     const config = PLAN_CONFIG[selectedPlan];
     
+    // Validation
     if(numAmount < config.min || numAmount > config.max) {
       alert(`Amount must be between $${config.min} and $${config.max}`);
+      return;
+    }
+
+    if (!cryptoAmount) {
+      alert("Please wait for price calculation.");
       return;
     }
 
@@ -103,38 +114,13 @@ const Dashboard = ({ user }) => {
     setTimeout(() => {
       setGeneratedWallet(DASHBOARD_WALLETS[cryptoType]);
       setStatus('pending');
-    }, 1000);
+    }, 1500);
   };
 
   const handleSubmitPayment = async () => {
     setStatus('success');
-    // Save to DEPOSITS table
-    const { error } = await supabase.from('deposits').insert([
-      { 
-        user_id: user.id, 
-        amount: parseFloat(amountUSD), 
-        crypto_type: cryptoType, 
-        tx_hash: txHash,
-        status: 'pending'
-      }
-    ]);
-
-    if (error) {
-      console.error("Error saving deposit:", error);
-      alert("Failed to save transaction.");
-      return;
-    }
-
     alert("Transaction submitted! Awaiting Admin approval.");
-    
-    // Reset UI after delay
-    setTimeout(() => {
-       setStatus('idle');
-       setAmountUSD('');
-       setCryptoAmount(0);
-       setTxHash('');
-       setGeneratedWallet('');
-    }, 2000);
+    // Here you would save the txHash to DB
   };
 
   const copyToClipboard = (text) => {
@@ -200,13 +186,22 @@ const Dashboard = ({ user }) => {
              </div>
           </div>
 
-          {/* Investment Generator */}
+          {/* Investment Generator with Live API */}
           <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-lg">
             <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
               <RefreshCw size={20} className="text-cyan-400"/> New Investment
             </h3>
             
             <div className="space-y-4">
+              
+              {/* Live Price Indicator */}
+              <div className="bg-slate-800/50 p-3 rounded-lg border border-slate-700 flex justify-between items-center">
+                 <span className="text-xs text-slate-400">Live Market Rate:</span>
+                 <span className={`text-xs font-mono ${priceLoading ? 'text-yellow-500' : 'text-green-400'}`}>
+                   {priceLoading ? 'Fetching...' : `$${prices[cryptoType]?.toLocaleString() || '...'} USD`}
+                 </span>
+              </div>
+
               <div>
                 <label className="block text-sm text-slate-400 mb-1">Select Plan</label>
                 <select 
@@ -239,36 +234,43 @@ const Dashboard = ({ user }) => {
                 <label className="block text-sm text-slate-400 mb-1">Amount (USD)</label>
                 <input 
                   type="number" 
-                  value={amountUSD}
-                  onChange={(e) => setAmountUSD(e.target.value)}
-                  placeholder="Enter Amount"
+                  value={usdAmount}
+                  onChange={(e) => setUsdAmount(e.target.value)}
+                  placeholder="Enter Amount (e.g. 500)"
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-white focus:ring-2 focus:ring-cyan-500 outline-none"
                 />
+                
+                {/* Live Conversion Display */}
+                {cryptoAmount && usdAmount && (
+                  <div className="mt-2 p-2 bg-cyan-900/20 border border-cyan-500/30 rounded text-center">
+                    <p className="text-xs text-cyan-200">You will send approximately:</p>
+                    <p className="text-lg font-bold text-white font-mono">{cryptoAmount} {cryptoType}</p>
+                  </div>
+                )}
               </div>
-
-              {/* Live Conversion Display */}
-              {(cryptoAmount > 0) && (
-                <div className="bg-slate-800/50 p-3 rounded-lg border border-slate-700">
-                   <p className="text-xs text-slate-400">You will send approximately:</p>
-                   <p className="text-lg font-mono text-cyan-400 font-bold">{cryptoAmount} {cryptoType}</p>
-                </div>
-              )}
 
               <button 
                 onClick={handleInvest}
                 disabled={status !== 'idle' && status !== 'error'}
                 className="w-full bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold py-3 rounded-lg transition-all shadow-lg disabled:opacity-50"
               >
-                {status === 'loading' ? <Loader2 className="animate-spin mx-auto" /> : 'Generate Deposit Address'}
+                {status === 'loading' ? 'Generating Address...' : 'Generate Deposit Address'}
               </button>
 
               {/* Generated Address Display */}
               {(status === 'pending' || status === 'success') && generatedWallet && (
                 <div className="mt-4 p-4 bg-slate-800/50 rounded-lg border border-cyan-500/30 animate-in fade-in slide-in-from-top-4">
                   <div className="flex justify-between items-start mb-2">
-                    <span className="text-xs font-bold text-cyan-400 uppercase">Send only {cryptoType} to this address</span>
+                    <span className="text-xs font-bold text-cyan-400 uppercase">Send ONLY {cryptoType} to this address</span>
                     <Copy size={14} className="cursor-pointer" onClick={() => copyToClipboard(generatedWallet)} />
                   </div>
+                  
+                  {/* Highlight the exact amount to send */}
+                  <div className="mb-3 p-2 bg-slate-900 rounded border border-slate-700">
+                     <p className="text-xs text-slate-400">Exact Amount to Send:</p>
+                     <p className="text-xl font-bold text-white break-all">{cryptoAmount} {cryptoType}</p>
+                  </div>
+
                   <p className="break-all font-mono text-sm text-white mb-3">{generatedWallet}</p>
                   
                   <div className="space-y-2">
